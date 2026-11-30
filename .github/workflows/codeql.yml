@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
-# A newer run for the same branch or pull request supersedes this one.
+# A newer push to a pull request supersedes its run. Any other run is
+# keyed on its ref and commit, so a merge never cancels another's run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: |
+    ${{ github.workflow }}
+    ${{ github.event_name }}
+    ${{ github.event.pull_request.number || format('{0}@{1}', github.ref, github.sha) }}
   cancel-in-progress: true
 
 jobs:
@@ -93,7 +97,7 @@ jobs:
         run: sh .github/scripts/codeql-c.sh prepare build/vmlinux.btf
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: c-cpp
           build-mode: manual
@@ -104,7 +108,7 @@ jobs:
         run: sh .github/scripts/codeql-c.sh build build/vmlinux.btf
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:c-cpp
 
@@ -135,7 +139,7 @@ jobs:
 
       # Python, Java, TypeScript and the workflows are read without a build.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
@@ -143,6 +147,6 @@ jobs:
           config-file: ./.github/codeql/codeql-config.yml
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

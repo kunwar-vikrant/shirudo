@@ -52,6 +52,27 @@ Before you begin
   operator's build dependencies, a JDK among them, to the image of the
   operator VM.
 
+The ``CI suite`` workflow runs the x86-64 unit and script checks,
+four functional shards, and the end-to-end tests in parallel jobs.
+The functional shards run the two upatch families, tamperproof, the BPM
+families, and the remaining families, each booting two families' VMs at
+a time. The arm64 host job runs unit, script, and host functional tests
+together.
+
+The merge queue tests a pull request again on top of the changes that
+land before it, and runs only what such a change most often breaks: the
+gcc and clang jobs of ``Build`` with their unit tests, ``Build every
+commit``, the documentation, the sign-offs, and the checkpatch, SPDX,
+ShellCheck and unused-function jobs of ``Lint``. The ``CI suite``, the
+arm64 and scan-build jobs, sparse, Coccinelle and the packages run on the
+pull request and on every push to ``main``. In the merge queue their jobs
+pass without running. The riscv64 build runs on pushes to ``main`` alone.
+
+On pull requests and pushes to ``main``, Lint runs the full-tree Coccinelle
+and unused-function checks. The CI suite and sanitizer jobs still run the
+self-tests for both scripts. Local, manually dispatched, and sanitizer
+tag runs also scan the full tree as part of ``ci-checks``.
+
 The ``CI suite`` workflow uses the x86-64 CI kernel package.
 :src:`testing/vm/kernel-artifact.sh` pins its build run ID and checksums.
 When a change touches the kernel build inputs, CI builds packages for
@@ -77,18 +98,38 @@ Land kernel input changes first. After publishing their bundles, update
 the pin in the same change as any shirudo code that requires the new
 kernel.
 
+The merge queue and the schedule start the runs on ``main``, so GitHub
+tells no one when one fails. The ``Main status`` workflow opens an issue
+labelled ``area/ci/main`` instead, ``main: <workflow> fails``, with the
+commit, the run, the jobs that failed and a link to the changes since
+the workflow last passed, which for a scheduled run can be a night of
+merges. A later failure on ``main`` adds its run to the issue, and the
+workflow's next pass there closes it. A run of a pull request or one
+started by hand does not count.
+
+.. raw:: html
+
+   <details>
+   <summary>CI dashboard</summary>
+
+Open the `CI dashboard <ci-status.html>`__ to see the last 24 hours of
+workflow and check results for ``main``. Select a cell to see its results
+and follow the links to GitHub. The dashboard caches results in the browser.
+On reload, it fetches recent runs and revisits runs still in progress.
+It checks the full window on the first load and on the next load after
+an hour. If GitHub rate-limits requests, the dashboard shows cached results
+and waits until the displayed retry time before sending more requests.
+
+.. raw:: html
+
+   </details>
+
 Coverage
 --------
 
-The ``Coverage`` workflow, :src:`.github/workflows/coverage.yml`, runs after
-a push to main, never on a pull request: the ``CI suite`` tests the binaries
-as they ship, and no pull request waits on a coverage figure. It builds the
-userspace C code with coverage instrumentation, the host's binaries and the
-target the test VMs boot, runs every tier and sends one LCOV report to
-Coveralls, also when a tier fails.
-
-Start the workflow by hand on a branch for the figure of a change before it
-lands, or make the report on a host with ``lcov``, from a clean checkout:
+CI makes no coverage report: the ``CI suite`` tests the binaries as they
+ship, without instrumentation. Make the report on a host with ``lcov``,
+from a clean checkout:
 
 .. code-block:: console
 
@@ -104,6 +145,9 @@ test when ``run.sh --stop`` asks it to, and :src:`testing/vm/run.sh` keeps
 them in ``build/test-vm/coverage/``. :src:`.github/scripts/coverage.sh`
 reads them in the build container, whose gcov matches the compiler of the
 target, and merges them with the host's.
+
+If the tests ran under ``sudo``, pass ``--sudo-container`` to
+``coverage.sh`` to reuse root's build image for guest coverage.
 
 The report leaves out test code, vendored code and BPF programs, and counts
 nothing for a process that is killed, as the loads that ``t6143`` and
@@ -187,8 +231,8 @@ unit, CI check, functional, end-to-end and backend tiers in that order.
 ``BACKEND=0`` leaves out the backend tier, which needs docker or podman
 and reads no C: the sanitizer runs pass it. The fuzz targets and the
 proofs run on their own. CI runs the
-proofs only after a push to main, in the ``Proofs`` workflow, never on a
-pull request: :doc:`proofs` says which to run for a change.
+proofs every night on main, in the ``Proofs`` workflow, never on a pull
+request: :doc:`proofs` says which to run for a change.
 
 Each functional family with target tests gets a fresh VM. The VM runner
 caches the generated dracut initrd in ``build/test-vm/cache/initrd/``
@@ -229,17 +273,20 @@ A shell test is named ``t<F><K><NN>-<what>.sh``:
      - ``functional/signing/``
      - Keys, signatures, vouching, revocation and the trusted set
    * - 3
-     - ``functional/upatch/``
+     - ``functional/upatch/``, ``functional/upatch-many/``
      - The ``.upatch`` container, attach metadata, decoders,
-       serializers, signed policy labels, load, unload and ``upatch get``
+       serializers, signed policy labels, load, unload and ``upatch get``;
+       ``upatch-many`` boots a VM of its own for the eighty upatches
+       ``t3108`` loads, which CI boots beside ``upatch``'s
    * - 4
      - ``functional/tpm/``
      - TPM structures, the measurement register, the eventlog,
        attestation, the initrd binding and the register guard
    * - 5
-     - ``functional/image/``
+     - ``functional/image/``, ``functional/image-reboot/``
      - Runtime and config images, settings, keys, activation,
-       revocation and interruption
+       revocation and interruption; ``image-reboot`` boots a VM of its
+       own twice, for what only the next boot does with a config
    * - 6
      - ``functional/tamperproof/``, ``functional/labels/``
      - Attacks on the admission and BPF command policy, bpffs, the
@@ -369,14 +416,15 @@ Run under the sanitizers
 
 ``SANITIZE`` instruments the host binaries and the test helpers. The BPF
 objects are unaffected. Recovery is off, so every report fails the run.
-CI runs the same with gcc and with clang.
+CI runs the same with gcc on each pull request, and with gcc and with
+clang on each push to ``main``.
 
 ``SANITIZE=thread`` runs the same tests under ThreadSanitizer, which
 reports data races and, in a signal handler, a call that is not
 async-signal-safe or a changed ``errno``. shirudo starts no thread and
 installs no signal handler, so it reports nothing today; the ``TSan``
-leg of the ``Sanitizers`` workflow runs it with clang so that the first
-one added is checked.
+leg of the ``Sanitizers`` workflow runs it with clang on each push to
+``main`` so that the first one added is checked.
 
 These three CI jobs install dependencies with
 :src:`.github/scripts/sanitizer-deps.sh` inside a disposable LVH guest.
@@ -422,8 +470,9 @@ leaves out the decoder's unit tests and fuzz target: LuaJIT's
 interpreter is assembly, which no sanitizer instruments, so the values
 it hands back would read as uninitialized. ASan and UBSan cover those.
 The ``MSan`` job of the ``Sanitizers`` workflow runs the same, the fuzz
-targets for 60 seconds on each push and pull request and for ten
-minutes in a run started by hand.
+targets for 60 seconds on each push to ``main``, for ten seconds on a
+pull request, in which each still runs its seeds, and for ten minutes in
+a run started by hand.
 
 Run the fuzz targets
 --------------------
@@ -503,11 +552,12 @@ corpus, which the next libFuzzer run merges down. A crash fails the run
 and leaves its input in ``testing/fuzz/crash-afl-<target>-<n>``; the
 libFuzzer build of the target reproduces it like any other input.
 
-The ``afl-fuzz`` job of the ``Sanitizers`` workflow runs every target
-under AFL++ when the ``libFuzzer`` job does, for as long, and saves its
-corpus when that job does. Each starts from the newest corpus either
-kept, so that what one finds the other starts from. What crashed is in
-the job's ``afl-fuzz-crashes`` artifact.
+The ``AFL++`` workflow, :src:`.github/workflows/afl.yml`, runs every
+target under AFL++ for ten minutes every night and in a run started by
+hand, and saves its corpus on ``main``. Its run and the ``libFuzzer``
+job each start from the newest corpus either kept, so that what one
+finds the other starts from. What crashed is in its ``afl-fuzz-crashes``
+artifact.
 
 Use the test VM
 ---------------
@@ -517,7 +567,12 @@ Ubuntu cloud image and a software TPM, and runs ``init`` from a dracut
 initrd with the dm-verity runtime image and a signed config image. The
 family runs, the end-to-end run and the interactive VM all boot it.
 
-A family's VM runs its target tests itself and powers off. The
+A family's VM runs its target tests itself and powers off. The VM of
+``image-reboot`` runs its tests, reboots and runs them again before it
+powers off: the reboot keeps the disk and resets the TPM, and a test
+reads which boot it is in from ``SHIRUDO_TEST_BOOT``, ``1`` or ``2``, and
+keeps what it carries across in ``SHIRUDO_TEST_RESULTS``. The second
+boot's output follows the first in ``result/guest.log``. The
 end-to-end VM prepares itself the same way and waits while the host runs
 its target tests over SSH, then powers off. The operator VM of the
 end-to-end test has no TPM and no shirudo kernel arguments; it builds

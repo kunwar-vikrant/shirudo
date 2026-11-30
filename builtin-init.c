@@ -425,6 +425,18 @@ static int attach_guard_group(struct bpf_object *obj,
 	return 0;
 }
 
+static int mount_id_unique(const char *path, __u64 *id)
+{
+	struct statx stx;
+
+	if (statx(AT_FDCWD, path, 0, STATX_MNT_ID_UNIQUE, &stx))
+		return -errno;
+	if (!(stx.stx_mask & STATX_MNT_ID_UNIQUE) || !stx.stx_mnt_id)
+		return -EOPNOTSUPP;
+	*id = stx.stx_mnt_id;
+	return 0;
+}
+
 /*
  * The recorder in the mount guards sees the bootstrap task open the
  * bpffs root; the record is read back, since a guard with none to keep
@@ -435,7 +447,7 @@ static int record_bpffs_mount(struct bpf_object *obj)
 	struct mount_record rec = {};
 	struct bpf_map *map;
 	__u32 zero = 0;
-	int fd;
+	int fd, ret;
 
 	fd = open(BPFFS_DIR, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (fd < 0)
@@ -446,8 +458,19 @@ static int record_bpffs_mount(struct bpf_object *obj)
 		return -ENOENT;
 	if (bpf_map_lookup_elem(bpf_map__fd(map), &zero, &rec))
 		return -errno;
-	if (!rec.mount)
+	if (!rec.mount || !rec.mount_ns)
 		return -ENOENT;
+	if (initrd_mode) {
+		ret = mount_id_unique("/", &rec.initrd_root_id);
+		if (!ret)
+			ret = mount_id_unique(sysroot(), &rec.sysroot_id);
+		if (ret)
+			return ret;
+		if (rec.initrd_root_id == rec.sysroot_id)
+			return -EINVAL;
+		if (bpf_map_update_elem(bpf_map__fd(map), &zero, &rec, BPF_EXIST))
+			return -errno;
+	}
 	return bpf_map_freeze(bpf_map__fd(map)) ? -errno : 0;
 }
 
@@ -680,6 +703,10 @@ static int identity_devices(struct identity *id)
 	if (stat(RUN_DIR, &st))
 		return -errno;
 	id->run_dev = kernel_dev(st.st_dev);
+	if (stat(VAR_LIB, &st))
+		return -errno;
+	id->state_dev = st.st_dev;
+	id->state_ino = st.st_ino;
 	return 0;
 }
 
@@ -863,6 +890,7 @@ static const enum guard_map_index map_release_order[] = {
 	GUARD_IDENTITY,
 	GUARD_TAMPER,
 	GUARD_INTEGRITY,
+	GUARD_UNLINK_GRANT,
 	GUARD_TASKS,
 	GUARD_POLICY,
 	GUARD_SOCKET_POLICY,
@@ -1086,6 +1114,7 @@ static int boot_restore_locked(bool recorded,
 		char pinned_hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
 		char path[PATH_MAX];
 		struct upatch u;
+		int loaded;
 
 		if (ret)
 			goto next;
@@ -1122,7 +1151,14 @@ static int boot_restore_locked(bool recorded,
 				cnt++;
 			goto next;
 		}
-		if (upatch_loaded_pins(set[cnt].name)) {
+		loaded = upatch_loaded_pins(set[cnt].name);
+		if (loaded < 0) {
+			pr_err("boot-restore: cannot read the pins of %s: %s",
+			       set[cnt].name, strerror(-loaded));
+			ret = loaded;
+			goto next;
+		}
+		if (loaded) {
 			upatch_payload_sha256(set[cnt].name, pinned_hex,
 					      sizeof(pinned_hex));
 			if (strcmp(pinned_hex, set[cnt].payload_hex) != 0) {
@@ -1486,6 +1522,13 @@ static int state_source(char *buf, size_t cap)
 	return strsprintf(buf, cap, "%s%s", sysroot(), VAR_LIB);
 }
 
+static void initrd_leave(void)
+{
+	if (umount2(VAR_LIB, MNT_DETACH) != 0)
+		pr_warn("initrd: detach %s: %s", VAR_LIB,
+			strerror(errno));
+}
+
 /*
  * The initrd phase reads the root's state tree: the archived upatches
  * to restore, the eventlog to continue, the keys to compare. A
@@ -1541,19 +1584,12 @@ static int initrd_enter(void)
 		ret = 0;
 	}
 	if (ret) {
-		umount2(VAR_LIB, MNT_DETACH);
+		initrd_leave();
 		return ret;
 	}
 	pr_info("initrd: %s bound writable at %s for config recovery",
 		src, VAR_LIB);
 	return 0;
-}
-
-static void initrd_leave(void)
-{
-	if (umount2(VAR_LIB, MNT_DETACH) != 0)
-		pr_warn("initrd: detach %s: %s", VAR_LIB,
-			strerror(errno));
 }
 
 static int init_phase_error(int ret, const char *phase)

@@ -54,6 +54,12 @@ struct upatch_link_misses {
 };
 
 /*
+ * The kind of the program behind a tracing link as a location names it:
+ * "fentry", "fexit", "fmod_ret" or "lsm". NULL for a link of another type.
+ */
+const char *upatch_tracing_link_kind(const struct bpf_link_info *info);
+
+/*
  * Whether the runs the kernel skips of the program behind this link are
  * reported: kprobe, kretprobe, their multi forms, fentry, fexit, fmod_ret
  * and tp_btf. The kernel skips no lsm, xdp, cgroup_skb or netfilter run,
@@ -81,6 +87,7 @@ int upatch_each_link_misses(struct btf *vbtf, const char *name,
  */
 int upatch_missed_runs(const char *name, __u32 *nr_counted, __u64 *missed);
 
+/* On failure, a pin directory that cannot be read included, out is empty. */
 void upatch_loaded_at(const char *name, char *out, size_t cap);
 
 /* Empty on any failure. */

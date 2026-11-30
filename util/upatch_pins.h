@@ -29,18 +29,23 @@ bool upatch_pins_loaded(const struct upatch_pins *pins);
 /* Whether the pins are the links of an upatch of nr_attach non-XDP programs. */
 bool upatch_pins_complete(const struct upatch_pins *pins, __u32 nr_attach);
 
-/* 0, or a negative errno; -ENOENT when the upatch has no pin directory. */
+/*
+ * 0, or a negative errno; -ENOENT when the upatch has no pin directory.
+ * On an error out holds no pins, whatever was read before it.
+ */
 int upatch_pins_read(const char *name, struct upatch_pins *out);
 
 /*
  * By name alone, so a caller without the task mark adds no denied
- * BPF_OBJ_GET to the tamper counters.
+ * BPF_OBJ_GET to the tamper counters. 1 when loaded, 0 when not or
+ * without a pin directory, -errno when the directory cannot be read.
  */
-bool upatch_loaded_pins(const char *name);
+int upatch_loaded_pins(const char *name);
 
 /*
  * Calls cb for each link_<n> pin, in directory order, and stops at the
- * first nonzero return, which it returns.
+ * first nonzero return, which it returns; -errno when a read of the
+ * directory fails.
  */
 int upatch_each_link(const char *name,
 		     int (*cb)(__u32 index, const char *pin, void *ctx),

@@ -7,15 +7,47 @@ not visible from the code.
 
 ## Before you write code
 
+Before making any code changes, check whether there is already an issue
+or pull request for the work. If no issue covers the work, ask the user
+to open one before proceeding. For security problems, follow the private
+reporting process in [SECURITY.md](SECURITY.md).
+
+If an issue has a proposed plan, tell the user to coordinate with the
+person who posted it before work starts. See the
+[contribution rules](CONTRIBUTING.md).
+
+For a new feature or design change, the user can discuss the proposal in
+[#ideas-design](https://shirudo.zulipchat.com/#narrow/channel/659583-ideas-design).
+Wait for the maintainers to agree on the direction before you start
+implementing it.
+
 Read `.agents/skills/coding/SKILL.md` and follow it before you write,
 change or review any C in this tree, userspace, BPF, tests and tools
-alike, and before you write the commit message of such a change. It is
-how code here is written, with
+alike, with the files it links when it says to read them. It is how
+code here is written, with
 `Documentation/contribute/code/coding-style.rst` that it builds on.
 Claude Code loads it as the `coding` skill, Codex from `.agents/skills/`,
-and an agent that does not load skills reads the file. Work another
-skill covers, tests, documentation, proofs or an upatch, loads that skill
-as well.
+and an agent that does not load skills reads the file.
+
+Load the `commits` skill before every commit, of code, documentation,
+tests, scripts and CI alike. Work another skill covers loads that skill
+as well:
+
+- `shell` for shell scripts
+- `testing` to run tests and the test VM, and `unit-tests`,
+  `functional-tests` and `end2end-tests` to write them
+- `proofs` for proofs
+- `docs` for documentation
+- `upatch` for a upatch
+- `kernel` for the kernel shirudo needs and its carried patches
+- `user-experience` for anything a user sees: command output, JSON,
+  messages, options and help
+- `writing` for the prose of every page, commit message, comment,
+  message and help text
+
+Claude Code lists a skill with `paths:` only once the session has read
+a file it matches, never one in another worktree; until then, read
+`.agents/skills/<name>/SKILL.md` itself.
 
 ## What shirudo is
 
@@ -47,19 +79,21 @@ remote-management or transport layers.
 
 Before changing security-relevant code, read
 `Documentation/internals/architecture.rst` and
-`Documentation/security/threat-model.rst`.
+`Documentation/security/threat-model.rst`. An audit of the tree or of a
+change, and a check of whether a reported issue is real, follow the
+`security-audit` skill.
 
 | Path | Purpose |
 |---|---|
 | `Documentation/security/threat-model.rst` | Authoritative security design: assumptions, assets, trust boundaries, adversaries, threats with the hooks, counters and tests behind each, residual risks, threats to resolve, deferred mitigations. Consult before touching any security-relevant path. |
 | `Documentation/internals/` | How shirudo works and why: architecture, signed loader path, enforcement in the kernel (every LSM hook), seal labels and task marks, boot from initrd to root, measurement register and attestation, config images, kernel interfaces, carried kernel patches, design decisions. Read the page for a mechanism before changing it. |
-| `Documentation/concepts/` | The concepts and the background mechanisms shirudo builds on (BPF, CO-RE, BPF signing, the BPF LSM, keyrings, xattrs, dm-verity, initrd, boot, TPM, post-quantum cryptography, OCI, OpenTelemetry, LuaJIT) and the glossary. |
+| `Documentation/concepts/` | The concepts and the background mechanisms shirudo builds on (BPF, CO-RE, BPF signing, the BPF LSM, BPF trampolines with `fentry`, `fexit` and `fmod_ret`, keyrings, xattrs, dm-verity, initrd, boot, TPM, post-quantum cryptography, OCI, OpenTelemetry, LuaJIT) and the glossary. |
 | `Documentation/start/` | Quickstart, installation and short guides. |
 | `Documentation/operate/` | Operator how-tos: system requirements, deployment, boot integration, keys, attestation, reading status, telemetry, upgrades, recovery, troubleshooting, incident response, hardening. `operate/backend/` describes the example backend of `tools/backend/`: its ClickHouse tables, node status and exposure, the jobs that load it, and `tools/xtop`. |
 | `Documentation/upatches/` | Authoring and shipping upatches: attach kinds, maps and serializers, decoders, the Beefile, publishing, debugging a failed load. |
 | `Documentation/reference/` | Every command (`reference/cli/`), the formats (`reference/formats/`, including the `.upatch` container), the settings (`configuration.rst`), the eventlog, failure categories and exit status, files, units, environment variables, the cheat sheet. |
 | `Documentation/contribute/` | Developer guide, test tiers and the test VM (read `testing.rst` before adding or moving a test), test coverage, the kernel coding style, commits and sign-off (read `contributing.rst` before crafting a commit), and the documentation style guide `writing-docs.rst`. |
-| `.agents/skills/` | Skills for coding agents in the `SKILL.md` format of agentskills.io, which Codex reads there and Claude Code through the `.claude/skills` link: `coding` writes C in the tree's style, grows `util/` and writes its commit messages, `testing` runs the test tiers and the test VM, `pre-submit` the checks CI runs on a series, `upatch` writes for the target's preemption model and a low cost, builds, packages and publishes an upatch, `bpf-concurrency` checks upatch code whose runs share state, `bpf-coccinelle` runs and extends the Coccinelle rules for it, `docs` finds and checks the pages a change touches, `fuzz-target` adds a libFuzzer target for a parser, `proofs` runs and writes the CBMC and Lean 4 proofs, `security-audit` audits the tree against the threat model, and the threat model and the proofs against the tree. |
+| `.agents/skills/` | Skills for coding agents in the `SKILL.md` format of agentskills.io, which Codex reads there and Claude Code through the `.claude/skills` link, each a `SKILL.md` with the reference files it links beside it: `coding` writes C in the tree's style and grows `util/`, `commits` writes commit messages and shapes a series, `shell` writes POSIX shell for dash, `testing` runs the test tiers and the test VM, `unit-tests`, `functional-tests` and `end2end-tests` write a test in each tier, `pre-submit` the checks CI runs on a series, `upatch` writes for the target's preemption model and a low cost, builds, packages and publishes an upatch, `bpf-concurrency` checks upatch code whose runs share state, `bpf-coccinelle` runs and extends the Coccinelle rules for it, `docs` finds and checks the pages a change touches, `fuzz-target` adds a libFuzzer target for a parser, `user-experience` keeps command output, JSON, messages, options and help consistent across commands, `writing` keeps the prose of pages, commit messages, comments and help plain and free of generated-text patterns, `proofs` runs and writes the CBMC and Lean 4 proofs, `kernel` moves the bpf-next pin and carries, rebases and drops kernel patches, `security-audit` audits the tree against the threat model, and the threat model and the proofs against the tree. |
 
 The kernel side of the signing design is the kernel's own
 `Documentation/bpf/signing.rst`; `bpf_prog_verify_signature()` runs
@@ -75,11 +109,12 @@ that is added, changed or removed is added, changed or removed in
 change closes leaves the threat model. A page that no longer matches
 the code is a bug, whichever of the two is wrong.
 `.github/scripts/check-docs.sh` catches the names it can; the prose is
-the author's to check. The skills in `.agents/skills/` name commands,
-make targets, options, files, scripts and rules as well: a change to
-one of those checks the skills that mention it (`git grep -n '<name>'
-.agents/skills`) and updates them in the same commit, and a skill that
-no longer matches the tree is a bug like a page.
+the author's to check. The `docs` skill lists the pages each kind of
+change touches and how to check them. The skills in `.agents/skills/`
+name commands, make targets, options, files, scripts and rules as well:
+a change to one of those checks the skills that mention it (`git grep
+-n '<name>' .agents/skills`) and updates them in the same commit, and a
+skill that no longer matches the tree is a bug like a page.
 
 The proofs under `testing/proofs/` follow the code the same way. A
 change to a file or function a CBMC harness includes or reaches (`git
@@ -92,6 +127,10 @@ CI runs them only once the change is on main. A proof that no longer
 matches the code, or no longer holds, is a security bug: a threat's
 fact box or a coverage row then claims an assurance the tree does not
 have.
+Proofs must not add runtime state used only to carry proof bookkeeping.
+Derive the value from observable state in the harness, or state the
+invariant directly, so production code retains only state needed at
+runtime.
 
 New documentation extends an existing page or adds one to its section's
 toctree, and follows `Documentation/contribute/documentation/writing-docs.rst`. Only
@@ -106,65 +145,25 @@ package for `bpm info`.
 
 C follows the kernel coding style,
 `Documentation/contribute/code/coding-style.rst`, in userspace and BPF
-alike; the `coding` skill, which the section above has you load first,
-gives these conventions with their reasons, the helpers to use and the
-commit message that carries a change.
+alike. The `coding` skill gives these conventions with their reasons
+and the helpers to use: `.agents/skills/coding/SKILL.md` is the
+reference, and the "Before you write code" section above has you load
+and follow it.
 
-- Plain C, no C++. Zero-initialise with `= {}`. Integers are `__u8` to
-  `__u64` and `__s8` to `__s64`; a system header that uses `uint8_t` and
-  its kin goes above the first shirudo header, which poisons them.
-- Use the helpers of `util/` and `include/shirudo/` over libc and open
-  code: `parse_u64()` and its kin for numbers, `<shirudo/overflow.h>`
-  for sizes, `strscpy()` and `strsprintf()` with their `-E2BIG`
-  checked and `strscpy_literal()` for a literal into an array,
-  `str_has_prefix()`, `str_after_prefix()` and `span_equals()` for a
-  prefix or a span, `span_until()`, `span_find()` and `str_contains()`
-  for a search, `for_each_token()` for the tokens of a buffer, the
-  `xmalloc()` family, `min()` and `max()`,
-  `memzero_explicit()` and `memneq_explicit()` for secrets,
-  `util/json.c` for all JSON and `pr_*()` for all logging. The libc names
-  they replace are poisoned, and so are the string functions of libc
-  that nothing calls; `<shirudo/string.h>` has the list. Code that a
-  second place needs moves into `util/` with unit cases rather than
-  being copied.
-- Bytes from outside come with a length and become a string in one
-  step that refuses a NUL among them and terminates them:
-  `span_to_str()` for a file read whole, a reply, a counted field or a
-  line cut from a text, `read_text_line()` for the lines of a settings
-  file, `json_parse()` for a document. A fixed-size field of a format
-  is a string once its parser found a NUL inside it. `strcmp()`,
-  `strlen()`, `strchr()` and their kin, which no poison can refuse, are
-  for what passed that step, for literals, `argv` and paths; never for
-  a buffer a `read()` filled, a field nobody checked or a pointer that
-  came with a length. A digest over several strings delimits or counts
-  each.
-- `ret` names a return code and `err` an errno kept beside the value a
-  function returns. No `(void)` casts: a result that must be checked
-  comes from a `__must_check` function, and every call checks it.
-  Internal names carry no `shirudo_` prefix. Locals go in
-  reverse-Christmas-tree order.
-- Write self-documenting code: names that say what a function does and
-  what a value holds, and small functions, so that comments stay rare. A
-  file starts with its SPDX line, the copyright and at most five lines of
-  purpose; in code a comment says only the why the code cannot, never
-  what it does or how it came to be. Block comments follow section 8 of
-  the style, and `//` is for SPDX alone.
-- Userspace is BSD-2-Clause. Every file compiled into a BPF object, and
-  every Lua decoder, is `GPL-2.0 OR BSD-2-Clause`, and a BPF program
-  declares `char _license[] SEC("license") = "Dual BSD/GPL";`. No emojis.
+Coding conventions, helpers and patterns belong in the `coding` skill,
+the commit message format in the `commits` skill, not here. This file
+documents architecture, invariants, and project policies; the skills
+document how to write C and how to commit it.
 
 ## Commits
 
-`Documentation/contribute/code/contributing.rst` is the kernel's process
-applied here and is the reference for every commit an agent prepares: a
-subject of the form `area: imperative summary`, a body that explains why
-before what, and the `Co-developed-by`, `Fixes`, `Reported-by`,
-`Suggested-by`, `Tested-by`, `Reviewed-by`, `Acked-by` and `Cc` tags
-used as the kernel uses them. Every commit needs a `Signed-off-by:` from
-a real identity, and only a person can give one: an agent never adds a
-sign-off, on its own or anyone else's behalf, and leaves that line to
-the human who reviews and submits the work. One logical change per
-commit, each one building and passing on its own.
+Every commit follows `Documentation/contribute/code/contributing.rst` and
+the `commits` skill, which an agent loads before it commits. One logical
+change per commit, each one building and passing on its own.
+
+An agent never adds a `Signed-off-by:`, on its own or anyone else's
+behalf: only a person can give one, and that line is left to the human
+who reviews and submits the work.
 
 ## Invariants that are easy to break
 
@@ -282,7 +281,7 @@ one usually still compiles and passes tests.
   authority. The seal marks what it labels at creation, what shirudo
   opens and what anyone opens for writing or as a directory, and
   refreshes a directory's mark in every entry hook from the label it
-  reads there (carried kernel patches 0003 and 0004 make those hooks
+  reads there (carried kernel patches 0022 and 0023 make those hooks
   sleepable and `dentry->d_parent` trusted), so that
   `inode_init_security`, which has no dentry, labels the new inode from
   it: the marks are a cache, never the decision. A sealed inode cannot
@@ -321,8 +320,9 @@ one usually still compiles and passes tests.
   which hazard applies under which preemption model and program type,
   and each fix goes only where its hazard applies;
   `Documentation/upatches/write/pitfalls.rst` covers what a program
-  does not see, and an operation is refused in an `lsm` program, never
-  in `fmod_ret`. Ordering between CPUs is tested with blitmus on x86-64,
+  does not see, and an operation is refused in an `lsm` program
+  wherever a hook covers it, in `fmod_ret` only where none does.
+  Ordering between CPUs is tested with blitmus on x86-64,
   arm64 and riscv64. The `bpf-concurrency` and `bpf-coccinelle` skills
   give the procedure. When `shirudo build` starts accepting another
   attach kind, the same commit adds its run context to the table in
@@ -370,8 +370,8 @@ one usually still compiles and passes tests.
 - `make proofs` runs the CBMC proofs of `testing/proofs/cbmc/`, which
   check parsers and emitters for every input within a bound, and the Lean
   4 proofs of `testing/proofs/lean4/`, which prove models of algorithms
-  for every input. They take hours of CPU, so CI runs them after a push
-  to main, in the `Proofs` workflow, never on a pull request, and leaves
+  for every input. They take hours of CPU, so CI runs them every night
+  on main, in the `Proofs` workflow, never on a pull request, and leaves
   out the CBMC proofs `testing/proofs/cbmc/ci-skip.list` names, which
   need more time or memory than CI gives a proof. A change to code a
   proof covers, or to an algorithm a model follows, runs those proofs

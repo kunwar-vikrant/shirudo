@@ -185,6 +185,12 @@ Boot a test target
 Check enforcement
 -----------------
 
+Change to your checkout inside the guest:
+
+.. code-block:: console
+
+   target# cd /workspace/shirudo
+
 1. Read the status report:
 
    .. guide-check: match ^Status:\s+ok$
@@ -352,7 +358,6 @@ VM enrolled its certificate. You sign with that key on the host.
       Loader:
         Instructions:          off=360 len=992
         Log buffer size:       1048576
-        Metadata:              (none)
         Data:                  off=6205 len=2400
 
       Signature:
@@ -391,6 +396,12 @@ VM enrolled its certificate. You sign with that key on the host.
 Load it
 -------
 
+Change to your checkout inside the guest:
+
+.. code-block:: console
+
+   target# cd /workspace/shirudo
+
 1. Load the upatch on the target:
 
    .. code-block:: console
@@ -398,7 +409,7 @@ Load it
       target# shirudo upatch load basic.upatch
       upatch load: signed loader accepted, keyring 1025034781, 124 instructions
       upatch load: loader ran, 0 maps and 1 programs
-      upatch load: program 0 (raw_tracepoint) pinned at /run/shirudo/bpffs/upatches/basic/link
+      upatch load: program 0 (fentry) pinned at /run/shirudo/bpffs/upatches/basic/link
       upatch load: basic loaded, 1 programs, keyring 1025034781
       upatch load: basic measured, register 2705e01ee2dbc5b81b7ba45749aa06251a32b535142788ef24a40be985b78bf7
 
@@ -554,6 +565,12 @@ nothing but the evidence, your certificates and your artifacts.
 
 Unload it
 ---------
+
+Change to your checkout inside the guest:
+
+.. code-block:: console
+
+   target# cd /workspace/shirudo
 
 1. Unload the upatch:
 

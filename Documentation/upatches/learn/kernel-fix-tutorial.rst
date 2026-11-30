@@ -71,10 +71,12 @@ hook that can change the outcome:
 
 - ``fmod_ret`` would return early from ``ipv6_rpl_srh_rcv()`` or its
   caller ``ipv6_rthdr_rcv()``. The kernel admits ``fmod_ret`` only on
-  ``security_*`` hooks, system call entry points and functions marked for
-  error injection or return modification, and neither function is marked.
-  In the test VM's kernel, ``ipv6_rpl_srh_rcv()`` does not even appear in
-  the BTF.
+  ``security_*`` hooks, system call entry points, functions marked for
+  error injection or return modification, and functions its build
+  tagged because they return errors
+  (:doc:`/concepts/background/fmod-ret`). Neither function is marked,
+  and the build tags neither: both return -1 on every failure, which
+  the build does not take for an error code.
 - A ``netfilter`` program at IPv6 pre-routing could drop such packets
   before the routing header code sees them, by parsing the routing header
   itself. That parser is a larger piece of work than this tutorial.
@@ -207,7 +209,6 @@ Read the artifact back before it leaves the operator host:
    Loader:
      Instructions:          off=360 len=1376
      Log buffer size:       1048576
-     Metadata:              (none)
      Data:                  off=6589 len=3480
 
    Signature:
@@ -257,7 +258,7 @@ runtime image. Load the upatch and print the report:
        /mnt/shirudo-src/build/rpl-shield/cve-2026-63984-rpl.upatch
    upatch load: signed loader accepted, keyring 531121468, 172 instructions
    upatch load: loader ran, 2 maps and 1 programs
-   upatch load: program 0 (raw_tracepoint) pinned at /run/shirudo/bpffs/upatches/cve-2026-63984-rpl/link
+   upatch load: program 0 (fentry) pinned at /run/shirudo/bpffs/upatches/cve-2026-63984-rpl/link
    upatch load: map 0 (hits) pinned at /run/shirudo/bpffs/upatches/cve-2026-63984-rpl/maps/hits
    upatch load: map 1 (activity) pinned at /run/shirudo/bpffs/upatches/cve-2026-63984-rpl/maps/activity
    upatch load: cve-2026-63984-rpl loaded, 1 programs, keyring 531121468
@@ -267,9 +268,9 @@ runtime image. Load the upatch and print the report:
 The log lines go to standard error and the JSON report to standard
 output. The report has ``"result":"ok"``, phase ``done`` and category
 ``ok``, and its ``tpm.chain_after`` is the measurement register after the
-load. ``program 0 (raw_tracepoint) pinned at ...`` means that shirudo
-attached the fentry program through ``BPF_RAW_TRACEPOINT_OPEN`` at the
-function the verifier bound, and pinned the link.
+load. ``program 0 (fentry) pinned at ...`` means that shirudo attached
+the fentry program at the function the verifier bound, and pinned the
+link.
 :doc:`/upatches/test/debugging` explains the report when a load fails.
 
 Check where the kernel attached it and read the counters:

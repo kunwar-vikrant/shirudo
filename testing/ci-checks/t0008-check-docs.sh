@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# t0008 -- .github/scripts/check-docs.sh: the whole of each field of a
-# threat's fact box, a hook by its section, the programs and counters no
-# threat names, the source files a proof reads or the coverage page
-# lists as read by none, and a figure against its TikZ source, on a
-# throwaway repository, and the tree itself.
+# t0008 -- .github/scripts/check-docs.sh: the options of a console
+# example on every line of its command, under each name of the binary
+# and of a generator, and none of another program's, the whole of each
+# field of a threat's fact box, a hook by its section, the programs and
+# counters no threat names, the source files a proof reads or the
+# coverage page lists as read by none, and a figure against its TikZ
+# source, on a throwaway repository, and the tree itself.
 
 cd "$(dirname "$0")/.."
 . ./test-lib.sh
@@ -32,7 +34,7 @@ put() {
 good() {
 	rm -rf "$R" && mkdir -p "$R" && git init -q "$R" &&
 	put shirudo.c 'int main(void) { return 0; }' &&
-	put builtin-upatch.c 'int upatch;' &&
+	put builtin-upatch.c 'static const char *option = "--json";' &&
 	put tools/shirudo-build/build.c 'int build;' &&
 	put tools/gen-image/gen '#!/bin/sh' &&
 	put tools/gen-initrd/gen '#!/bin/sh' &&
@@ -82,6 +84,132 @@ refuses() {
 
 test_expect_success 'a tree whose fields continue on a second line passes' '
 	good && check
+'
+
+# A page whose console block holds the given lines.
+console() {
+	put Documentation/start/run.rst '.. code-block:: console' '' "$@"
+}
+
+test_expect_success 'an option on a continuation line of a command is checked' '
+	good && console "   \$ shirudo status \\" "       --json" &&
+	check &&
+	good && console "   \$ shirudo status \\" "       --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \\  " "       --bogus" &&
+	refuses "no parser accepts --bogus"
+'
+
+test_expect_success 'only the lines of a shirudo command are checked' '
+	good && console "   \$ shirudo status --json" "   --bogus" &&
+	check &&
+	good && console "   \$ make --bogus \\" "       --bogus" &&
+	check &&
+	good && console "   \$ make \\" "   \$ shirudo status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \\" "   \$ make --bogus" &&
+	check &&
+	good && console "   \$ shirudo status \\" "" "   --bogus" &&
+	check
+'
+
+q="'"
+
+test_expect_success 'what a command hands to another program is not checked' '
+	good && console "   \$ shirudo status --json \\" "       | jq --arg k v" &&
+	check &&
+	good && console "   \$ shirudo status && ls --color; ls --all" &&
+	check &&
+	good && console "   \$ shirudo status & ls --color" &&
+	check &&
+	good && console "   \$ shirudo status --json # --bogus" &&
+	check &&
+	good && console "   \$ shirudo status > \"\$(mktemp --tmpdir)\"" &&
+	check &&
+	good && console "   \$ shirudo status | grep -c \"\$(hostname)\" --color" &&
+	check &&
+	good && console "   \$ shirudo status | jq -r $q.a | select(.b)$q --arg k v" &&
+	check
+'
+
+test_expect_success 'a quote hides a pipe, a list and a comment, and a redirect is none' '
+	good && console "   \$ shirudo status \"a|b\" --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \"a; b\" --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \"a #b\" --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status ${q}a | b$q --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status $q--bogus$q \"--json\"" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status | jq $q--bogus$q" &&
+	check &&
+	good && console "   \$ shirudo status \`ls | wc -l\` --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status 2>&1 --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status <&3 --bogus" &&
+	refuses "no parser accepts --bogus"
+'
+
+test_expect_success 'a placeholder hides a pipe, a list and a parenthesis' '
+	good && console "   \$ shirudo status <a|b> --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status <a;b> <c&d> <e(f)> --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status <in | jq --arg k v >out" &&
+	check
+'
+
+test_expect_success 'a shirudo command behind another is checked' '
+	good && console "   \$ shirudo status | shirudo status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ ls || shirudo status --bogus" &&
+	check &&
+	good && console "   \$ shirudo status || shirudo status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \"\$(shirudo status --bogus | jq -r .a)\"" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \"\$(ls | jq --arg k v)\" --bogus" &&
+	refuses "no parser accepts --bogus"
+'
+
+test_expect_success 'a command that ends inside a substitution goes on' '
+	good && console "   \$ shirudo status \\" \
+		"       \"\$(shirudo status --json |" \
+		"          jq --arg k v)\" \\" "       --json" &&
+	check &&
+	good && console "   \$ shirudo status \\" \
+		"       \"\$(shirudo status --json |" \
+		"          jq --arg k v)\" \\" "       --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudo status \"\$(ls" "   \$ make --bogus" &&
+	check
+'
+
+test_expect_success 'the binary is checked under its other names and a path' '
+	good && console "   target# /usr/local/bin/shirudo status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   target# shirudo-runtime status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ ./shirudo-target status --bogus" &&
+	refuses "no parser accepts --bogus" &&
+	good && console "   \$ shirudoctl --bogus" "   \$ myshirudo --bogus" &&
+	check &&
+	good && console "   \$ SHIRUDO=build/shirudo make --bogus" &&
+	check
+'
+
+test_expect_success 'a generator is checked against its script' '
+	good && put tools/gen-initrd/gen "case \$1 in" "--kver) ;;" "esac" &&
+	console "   target# shirudo-gen-initrd \\" "       --kver 7.4" \
+		"   operator\$ /usr/libexec/shirudo/shirudo-gen-image --kver 7.4" &&
+	check &&
+	console "   target# shirudo-gen-initrd \\" "       --kverr 7.4" &&
+	refuses "no parser accepts --kverr" &&
+	console "   operator\$ tools/gen-image/shirudo-gen-image --bogus" &&
+	refuses "no parser accepts --bogus"
 '
 
 test_expect_success 'a hook on a continuation line is checked, by its section' '

@@ -755,6 +755,15 @@ int no_descriptor(int flags, const char *path, char *real)
 {
 	return realpath(path, real) ? flags : -errno;
 }
+
+int committed(int dirfd, const char *name, const char *tmp, const void *data)
+{
+	int fd = openat(dirfd, tmp, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+
+	if (fd < 0)
+		return -errno;
+	return commit_file(dirfd, name, tmp, fd, data);
+}
 EOF
 }
 
@@ -1714,9 +1723,11 @@ test_expect_success 'every rule declares SEC an attribute' '
 	done
 '
 
-test_expect_success 'the tree passes' '
-	(cd "$ROOT" && sh "$S") >"$W/out" 2>"$W/err" &&
-	grep -q "rules, no match" "$W/out"
-'
+if [ "${SHIRUDO_SKIP_TREE_CHECKS:-0}" != 1 ]; then
+	test_expect_success 'the tree passes' '
+		(cd "$ROOT" && sh "$S") >"$W/out" 2>"$W/err" &&
+		grep -q "rules, no match" "$W/out"
+	'
+fi
 
 test_done
